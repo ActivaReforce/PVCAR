@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { CORREO } from '@/lib/correo';
 import { useQuery } from '@tanstack/react-query';
 import {
   AlertTriangle,
@@ -184,7 +185,6 @@ const alumnoDeHijo = (h: HijoDelRepresentante): Alumno => ({
   imagen: h.imagen,
 });
 
-const CORREO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 /** Solo números (decisión del cliente, 2026-10-05). */
 const TELEFONO = /^\d{7,15}$/;
 /** Cédula ecuatoriana: exactamente 10 números. */

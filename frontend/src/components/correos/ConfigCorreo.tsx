@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { CORREO } from '@/lib/correo';
 import { AlertTriangle, Save } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -31,7 +32,6 @@ type Avisos = Record<CampoAviso, boolean>;
 /** Los tipos de la pestaña Configuración de Novedades: los abre su casilla Editar. */
 const DE_NOVEDADES: TipoCorreo[] = ['novedades', 'ausencias'];
 
-const CORREO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const USUARIO = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 
 const lineas = (texto: string) =>
