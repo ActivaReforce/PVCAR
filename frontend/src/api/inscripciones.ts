@@ -308,7 +308,7 @@ export interface NinoDetalle {
   nino_id: number | null;
   /** Pendiente y con un hijo que ya existía: se le añaden disciplinas, no se crea. */
   existente: boolean;
-  /** Pendiente y nuevo: alumnos que coinciden en nombre, nacimiento y colegio. */
+  /** Pendiente y nuevo: alumnos que coinciden en nacimiento y colegio. */
   posibles: PosibleMismo[];
 }
 
@@ -317,6 +317,8 @@ export interface PosibleMismo {
   nino_nombre: string;
   col_nombre: string;
   representantes: string[];
+  /** Opcional: Vercel puede publicar antes que Railway. */
+  de_baja?: boolean;
 }
 
 /** La cuenta que ya tenía quien envió (§9). */

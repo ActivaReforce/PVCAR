@@ -128,7 +128,7 @@ Botón "Anular inscripción" al pie de la ficha de una aprobada, **solo Propieta
 - **Alumno que ya existía, de otro representante o de otra inscripción:** se queda; solo pierde las disciplinas de esta inscripción (borradas o de baja si tienen historia). Sus datos actualizados no vuelven atrás. Si la cuenta se va, se suelta el vínculo.
 - **Cuenta:** se queda si ya existía, tiene otra inscripción, otros roles, otros hijos o es quien anula. Si no: borrada (con su acceso en Auth), o **baja** si le queda un hijo con historia o respondió encuestas / sale en novedades.
 - **La inscripción** se borra con sus PDF y el comprobante. Queda una línea en `auditoria` (`eliminar`, `inscripcion`, `anulada: true`) con la foto de la fila; el reporte de Inscripciones la saca como **Anulada** (estado 3), con su valor pero **sin sumar** al recaudado.
-- **Al volver:** la cuenta de baja se reactiva al aprobar (§9) y el alumno de baja se elige como "el mismo" y `aprobar` lo reactiva.
+- **Al volver:** la cuenta de baja se reactiva al aprobar (§9) y el alumno de baja se elige como "el mismo" y `aprobar` lo reactiva. Desde el 2026-11-30 el "posible mismo" sale por fecha de nacimiento y colegio, sin exigir el nombre (primero los de nombre igual, marcados "de baja" si lo están).
 
 ## Cambios del 2026-11-18
 

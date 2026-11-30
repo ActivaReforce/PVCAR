@@ -949,7 +949,7 @@ export interface NinoDetalle {
   nino_id: number | null;
   /** Pendiente y con un alumno que ya existía: se le añaden disciplinas, no se crea (§9). */
   existente: boolean;
-  /** Pendiente y nuevo: alumnos que coinciden en nombre, nacimiento y colegio (¿el mismo?). */
+  /** Pendiente y nuevo: alumnos que coinciden en nacimiento y colegio (¿el mismo?). */
   posibles: repo.PosibleMismo[];
 }
 
