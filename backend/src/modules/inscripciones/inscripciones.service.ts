@@ -1010,6 +1010,12 @@ function cambiosDeCuenta(cuenta: repo.CuentaExistente, rep: RepresentanteFormula
     cambios.push(`Teléfono: ${cuenta.usu_telefono ?? 'sin teléfono'} → ${rep.telefono}`);
   }
   if (!cuenta.usu_cedula) cambios.push(`Cédula: se añade ${rep.cedula}`);
+  else if (cuenta.est_id !== ESTADO.ACTIVO && cuenta.usu_cedula.toUpperCase() !== rep.cedula.toUpperCase()) {
+    cambios.push(`Cédula: ${cuenta.usu_cedula} → ${rep.cedula}`);
+  }
+  if (cuenta.est_id !== ESTADO.ACTIVO && cuenta.auth_user_id) {
+    cambios.push('Contraseña: vuelve a ser su cédula');
+  }
   return cambios;
 }
 
@@ -1245,6 +1251,15 @@ export async function aprobar(
     // Cuenta de acceso nueva: para el representante nuevo, y para una cuenta
     // dada de baja que no tenía (la contraseña es su cédula, como siempre).
     const sinAcceso = cuentaPrevia ? reactivar && !cuentaPrevia.auth_user_id : !existente;
+    // Reactivada con acceso: la contraseña vuelve a ser su cédula, la de ahora,
+    // y el correo de aprobación se lo dice (la vieja puede ser de datos mal escritos).
+    const reiniciarClave = reactivar && !!cuentaPrevia?.auth_user_id;
+    if (reiniciarClave) {
+      const { error } = await getSupabaseAdmin().auth.admin.updateUserById(cuentaPrevia!.auth_user_id!, {
+        password: rep.cedula,
+      });
+      if (error) throw new ApiError(400, `No se pudo reactivar la cuenta de acceso: ${error.message}`);
+    }
     if (sinAcceso) {
       const { data, error } = await getSupabaseAdmin().auth.admin.createUser({
         email: cuentaPrevia?.usu_correo ?? rep.correo,
@@ -1312,7 +1327,9 @@ export async function aprobar(
       if (cuentaPrevia) {
         usuId = cuentaPrevia.usu_id;
         await repo.actualizarRepresentante(client, usuId, { nombre: rep.nombre, telefono: rep.telefono });
-        await repo.completarCedula(client, usuId, rep.cedula);
+        // Dada de baja: manda lo que escribió ahora, también la cédula.
+        if (reactivar) await repo.fijarCedula(client, usuId, rep.cedula);
+        else await repo.completarCedula(client, usuId, rep.cedula);
         if (reactivar) {
           // Como Reactivar en Usuarios: la cuenta de acceso si faltaba, el
           // estado y, si además entrena, su ficha de entrenador.
@@ -1432,7 +1449,8 @@ export async function aprobar(
         client,
       );
 
-      return { usu_id: usuId, cuenta_nueva: authCreada !== null, ninos: creados };
+      // "Cuenta nueva" para el correo: su contraseña es la cédula (creada o reiniciada).
+      return { usu_id: usuId, cuenta_nueva: authCreada !== null || reiniciarClave, ninos: creados };
     });
   } catch (err) {
     await borrarArchivos(subidos);
@@ -2369,7 +2387,9 @@ async function contextoDeHijos(
  *   y la cédula también, si ya tenía una.
  * - Sin sesión: si la cédula o el correo son de una cuenta activa, tiene que
  *   entrar (así no nace un duplicado). Si son de una dada de baja, se ata a
- *   ella y se reactiva al aprobar.
+ *   ella y se reactiva al aprobar, con lo que escribió ahora. El correo basta
+ *   aunque la cédula guardada sea otra (2026-11-30: una inscripción anulada
+ *   por datos mal escritos tiene que poder volver con los buenos).
  */
 async function cuentaDelEnvio(
   actor: AuthUser | null,
@@ -2401,9 +2421,6 @@ async function cuentaDelEnvio(
   }
   if (porCedula && porCorreo && porCedula.usu_id !== porCorreo.usu_id) {
     throw new ApiError(409, 'Ese correo es de otra cuenta. Usa el tuyo o escríbenos para aclararlo.');
-  }
-  if (porCorreo && porCorreo.usu_cedula && porCorreo.usu_cedula.toUpperCase() !== rep.cedula.toUpperCase()) {
-    throw new ApiError(409, 'Ese correo es de una cuenta con otra cédula. Escríbenos para aclararlo.');
   }
   return { usuId: (porCedula ?? porCorreo)?.usu_id ?? null, representante: rep };
 }

@@ -1051,6 +1051,11 @@ export async function completarCedula(client: PoolClient, usuId: number, cedula:
   );
 }
 
+/** Cambia la cedula aunque ya tuviera una (cuenta dada de baja que vuelve). */
+export async function fijarCedula(client: PoolClient, usuId: number, cedula: string): Promise<void> {
+  await client.query('UPDATE public.usuario SET usu_cedula = $2 WHERE usu_id = $1', [usuId, cedula]);
+}
+
 /** Borra la inscripcion y, en cascada, sus ninos. Devuelve las rutas a limpiar. */
 export async function borrar(client: PoolClient, insId: number): Promise<string[]> {
   const { rows } = await client.query<{ ruta: string }>(

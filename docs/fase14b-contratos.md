@@ -98,7 +98,7 @@ Si el envío no pasa la validación, el backend devuelve frases de lo que falta 
 |---|---|
 | no existe | sigue como nuevo |
 | es de una cuenta activa | "Ya tienes cuenta: entra" → correo y contraseña (la cédula, si no la cambió) y "Olvidé mi contraseña" (el mismo del login: plantilla de Supabase con Resend) |
-| es de una cuenta dada de baja | puede inscribir igual, llenando el formulario; la inscripción queda atada a esa cuenta y **al aprobar se reactiva** (el admin lo ve antes de aprobar) |
+| es de una cuenta dada de baja | puede inscribir igual, llenando el formulario; la inscripción queda atada a esa cuenta y **al aprobar se reactiva** (el admin lo ve antes de aprobar). Basta el correo aunque la cédula guardada sea otra (2026-11-30): al reactivarse manda lo nuevo (nombre, teléfono, cédula, facturación) y la contraseña vuelve a ser la cédula nueva |
 
 **Con la cédula sola no se enseña nada:** son datos de menores (salud, contactos). Solo dice si hay cuenta; los datos se ven después de iniciar sesión. Al enviar como nuevo se vuelven a comprobar cédula y correo: si alguno es de una cuenta activa, se le pide entrar. Si entra a mitad, se conservan la cédula que escribió (si su cuenta no tenía) y los alumnos nuevos que ya llenó. La cédula se guarda en su usuario solo al aprobar la inscripción.
 
