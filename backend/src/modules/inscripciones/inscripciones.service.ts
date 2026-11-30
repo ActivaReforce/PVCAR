@@ -949,7 +949,7 @@ export interface NinoDetalle {
   nino_id: number | null;
   /** Pendiente y con un alumno que ya existía: se le añaden disciplinas, no se crea (§9). */
   existente: boolean;
-  /** Pendiente y nuevo: alumnos que coinciden en nacimiento y colegio (¿el mismo?). */
+  /** Pendiente y nuevo: alumnos que coinciden en nombre (o son de la cuenta que vuelve), nacimiento y colegio (¿el mismo?). */
   posibles: repo.PosibleMismo[];
 }
 
@@ -1085,7 +1085,12 @@ export async function detalle(actor: AuthUser, insId: number): Promise<Inscripci
       ? await Promise.all(
           ninos.map((n) =>
             n.nino_id === null
-              ? repo.posiblesMismos(n.insnino_datos.nombre, n.insnino_datos.fecha_nacimiento, n.insnino_datos.col_id)
+              ? repo.posiblesMismos(
+                  n.insnino_datos.nombre,
+                  n.insnino_datos.fecha_nacimiento,
+                  n.insnino_datos.col_id,
+                  cuentaPrevia && cuentaPrevia.est_id !== ESTADO.ACTIVO ? cuentaPrevia.usu_id : null,
+                )
               : Promise.resolve([]),
           ),
         )
@@ -1295,7 +1300,13 @@ export async function aprobar(
         const elegido = mismos.get(n.insnino_id) ?? null;
         if (elegido !== null) {
           const d = n.insnino_datos;
-          const candidatos = await repo.posiblesMismos(d.nombre, d.fecha_nacimiento, d.col_id, client);
+          const candidatos = await repo.posiblesMismos(
+            d.nombre,
+            d.fecha_nacimiento,
+            d.col_id,
+            reactivar ? cuentaPrevia!.usu_id : null,
+            client,
+          );
           if (!candidatos.some((c) => c.nino_id === elegido)) {
             throw new ApiError(409, `El alumno elegido no coincide con ${d.nombre}.`);
           }
@@ -1388,7 +1399,9 @@ export async function aprobar(
           await estudiantesRepo.cambiarEstado(client, destino, ESTADO.ACTIVO);
           if (d.paralelo) await estudiantesRepo.fijarParalelo(client, destino, d.paralelo);
           await repo.marcarSaludAutorizada(client, destino, d.salud.autoriza);
-          await estudiantesRepo.sumarObservacion(client, destino, d.observacion_extra ?? null);
+          // Cuenta de baja que vuelve: manda lo nuevo, también la observación.
+          if (reactivar) await estudiantesRepo.fijarObservacion(client, destino, d.observacion_extra ?? null);
+          else await estudiantesRepo.sumarObservacion(client, destino, d.observacion_extra ?? null);
           await estudiantesRepo.guardarContacto(client, destino, 'emergencia', { ...d.emergencia, cedula: null });
           await estudiantesRepo.guardarContacto(client, destino, 'retiro', d.retiro);
           await repo.atarConParentesco(client, destino, padreId, d.parentesco);
