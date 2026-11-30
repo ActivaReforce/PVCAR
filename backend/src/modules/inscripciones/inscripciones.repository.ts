@@ -1051,6 +1051,11 @@ export async function completarCedula(client: PoolClient, usuId: number, cedula:
   );
 }
 
+/** Cambia la cedula aunque ya tuviera una (cuenta dada de baja que vuelve). */
+export async function fijarCedula(client: PoolClient, usuId: number, cedula: string): Promise<void> {
+  await client.query('UPDATE public.usuario SET usu_cedula = $2 WHERE usu_id = $1', [usuId, cedula]);
+}
+
 /** Borra la inscripcion y, en cascada, sus ninos. Devuelve las rutas a limpiar. */
 export async function borrar(client: PoolClient, insId: number): Promise<string[]> {
   const { rows } = await client.query<{ ruta: string }>(
@@ -1236,24 +1241,38 @@ export interface PosibleMismo {
   nino_nombre: string;
   col_nombre: string;
   representantes: string[];
+  /** Dado de baja (p. ej. de una inscripción anulada): elegirlo lo reactiva. */
+  de_baja: boolean;
+  /** Hijo de la cuenta de baja que vuelve: sale elegido por defecto. */
+  de_la_cuenta: boolean;
 }
 
 /** Espacios repetidos fuera, para comparar nombres escritos por personas distintas. */
 const NOMBRE_NORMALIZADO = (expr: string) => sinTildes(`regexp_replace(trim(${expr}), '\\s+', ' ', 'g')`);
 
 /**
- * Alumnos que ya existen con el mismo nombre (sin tildes ni mayúsculas),
- * fecha de nacimiento y colegio: puede ser el mismo niño inscrito por el
- * otro padre. Lo decide el admin al aprobar.
+ * Alumnos que ya existen con la misma fecha de nacimiento y colegio y además:
+ * - el mismo nombre (sin tildes ni mayúsculas): puede ser el mismo niño
+ *   inscrito por el otro padre; o
+ * - hijos de la cuenta dada de baja que vuelve (`cuentaQueVuelve`), aunque el
+ *   nombre esté escrito distinto (2026-11-30). Esos salen primero y elegidos.
+ * Lo decide el admin al aprobar.
  */
 export async function posiblesMismos(
   nombre: string,
   fechaNacimiento: string,
   colId: number,
+  cuentaQueVuelve: number | null,
   client?: PoolClient,
 ): Promise<PosibleMismo[]> {
   const { rows } = await (client ?? getPool()).query<PosibleMismo>(
-    `SELECT n.nino_id, n.nino_nombre, col.col_nombre,
+    `WITH base AS (
+     SELECT n.nino_id, n.nino_nombre, col.col_nombre, n.est_id <> ${ESTADO.ACTIVO} AS de_baja,
+            ($4::int IS NOT NULL AND EXISTS (
+               SELECT 1 FROM public.nino_padre np
+                 JOIN public.padre p ON p.padre_id = np.padre_id
+                WHERE np.nino_id = n.nino_id AND p.usu_id = $4::int)) AS de_la_cuenta,
+            ${NOMBRE_NORMALIZADO('n.nino_nombre')} = ${NOMBRE_NORMALIZADO('$1::text')} AS mismo_nombre,
             COALESCE((SELECT array_agg(u.usu_nombre ORDER BY u.usu_nombre)
                         FROM public.nino_padre np
                         JOIN public.padre p ON p.padre_id = np.padre_id
@@ -1261,11 +1280,13 @@ export async function posiblesMismos(
                        WHERE np.nino_id = n.nino_id), '{}') AS representantes
        FROM public.nino n
        JOIN public.colegio col ON col.col_id = n.col_id
-      WHERE ${NOMBRE_NORMALIZADO('n.nino_nombre')} = ${NOMBRE_NORMALIZADO('$1::text')}
-        AND n.nino_fecha_nacimiento = $2::date
-        AND n.col_id = $3
-      ORDER BY n.nino_id`,
-    [nombre, fechaNacimiento, colId],
+      WHERE n.nino_fecha_nacimiento = $2::date
+        AND n.col_id = $3)
+     SELECT nino_id, nino_nombre, col_nombre, de_baja, de_la_cuenta, representantes
+       FROM base
+      WHERE mismo_nombre OR de_la_cuenta
+      ORDER BY de_la_cuenta DESC, mismo_nombre DESC, nino_id`,
+    [nombre, fechaNacimiento, colId, cuentaQueVuelve],
   );
   return rows;
 }

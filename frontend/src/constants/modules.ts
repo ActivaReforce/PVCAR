@@ -2,6 +2,7 @@
 export const MODULES = [
   'dashboard',
   'usuarios',
+  'representantes',
   'colegios',
   'actividades',
   'disciplinas',
@@ -24,6 +25,7 @@ export type Module = typeof MODULES[number];
 export const MODULE_LABELS: Record<Module, string> = {
   dashboard: 'Tablero',
   usuarios: 'Usuarios',
+  representantes: 'Representantes',
   colegios: 'Colegios',
   actividades: 'Actividades',
   disciplinas: 'Disciplinas',
@@ -46,6 +48,7 @@ export const pathToModule = (pathname: string): Module | null => {
   // Normalize and handle dynamic segments
   if (pathname.startsWith('/dashboard')) return 'dashboard';
   if (pathname.startsWith('/usuarios')) return 'usuarios';
+  if (pathname.startsWith('/representantes')) return 'representantes';
   if (pathname.startsWith('/colegios')) return 'colegios';
   if (pathname.startsWith('/actividades')) return 'actividades';
   if (pathname.startsWith('/disciplinas')) return 'disciplinas';

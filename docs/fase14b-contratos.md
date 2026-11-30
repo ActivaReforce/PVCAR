@@ -98,7 +98,7 @@ Si el envío no pasa la validación, el backend devuelve frases de lo que falta 
 |---|---|
 | no existe | sigue como nuevo |
 | es de una cuenta activa | "Ya tienes cuenta: entra" → correo y contraseña (la cédula, si no la cambió) y "Olvidé mi contraseña" (el mismo del login: plantilla de Supabase con Resend) |
-| es de una cuenta dada de baja | puede inscribir igual, llenando el formulario; la inscripción queda atada a esa cuenta y **al aprobar se reactiva** (el admin lo ve antes de aprobar) |
+| es de una cuenta dada de baja | puede inscribir igual, llenando el formulario; la inscripción queda atada a esa cuenta y **al aprobar se reactiva** (el admin lo ve antes de aprobar). Basta el correo aunque la cédula guardada sea otra (2026-11-30): al reactivarse manda lo nuevo (nombre, teléfono, cédula, facturación) y la contraseña vuelve a ser la cédula nueva |
 
 **Con la cédula sola no se enseña nada:** son datos de menores (salud, contactos). Solo dice si hay cuenta; los datos se ven después de iniciar sesión. Al enviar como nuevo se vuelven a comprobar cédula y correo: si alguno es de una cuenta activa, se le pide entrar. Si entra a mitad, se conservan la cédula que escribió (si su cuenta no tenía) y los alumnos nuevos que ya llenó. La cédula se guarda en su usuario solo al aprobar la inscripción.
 
@@ -128,7 +128,7 @@ Botón "Anular inscripción" al pie de la ficha de una aprobada, **solo Propieta
 - **Alumno que ya existía, de otro representante o de otra inscripción:** se queda; solo pierde las disciplinas de esta inscripción (borradas o de baja si tienen historia). Sus datos actualizados no vuelven atrás. Si la cuenta se va, se suelta el vínculo.
 - **Cuenta:** se queda si ya existía, tiene otra inscripción, otros roles, otros hijos o es quien anula. Si no: borrada (con su acceso en Auth), o **baja** si le queda un hijo con historia o respondió encuestas / sale en novedades.
 - **La inscripción** se borra con sus PDF y el comprobante. Queda una línea en `auditoria` (`eliminar`, `inscripcion`, `anulada: true`) con la foto de la fila; el reporte de Inscripciones la saca como **Anulada** (estado 3), con su valor pero **sin sumar** al recaudado.
-- **Al volver:** la cuenta de baja se reactiva al aprobar (§9) y el alumno de baja se elige como "el mismo" y `aprobar` lo reactiva.
+- **Al volver:** la cuenta de baja se reactiva al aprobar (§9) y el alumno de baja se elige como "el mismo" y `aprobar` lo reactiva. Desde el 2026-11-30, si la cuenta que vuelve tiene un hijo con la misma fecha de nacimiento y colegio, sale como "el mismo" **elegido por defecto** aunque el nombre esté escrito distinto, y al aprobar se sobrescriben todos sus datos (también la observación) con lo nuevo. Fuera de ese caso, el "posible mismo" sigue exigiendo nombre, fecha y colegio.
 
 ## Cambios del 2026-11-18
 

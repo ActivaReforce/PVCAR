@@ -3,6 +3,8 @@ import { alcanceDe } from '../../lib/alcance.js';
 import { auditar } from '../../lib/auditoria.js';
 import { firmarFoto, firmarFotos } from '../../lib/storage.js';
 import { enTransaccion } from '../../lib/tx.js';
+import { getSupabaseAdmin } from '../../config/supabase.js';
+import { claveEs } from '../auth/auth.service.js';
 import { offsetDe, paginacionSchema } from '../../lib/paginacion.js';
 import type { AuthUser } from '../../middleware/auth.js';
 import { ApiError } from '../../middleware/error.js';
@@ -38,8 +40,20 @@ export const hijosSchema = z.object({
 
 const campo = (max: number) => z.string().trim().max(max).optional().or(z.literal(''));
 
-/** Datos de factura (ficha de matrícula, sección A). Vacío lo borra. */
-export const facturaSchema = z.object({
+/**
+ * Datos del representante y de factura (ficha de matrícula, sección A). Las
+ * mismas reglas que la inscripción: cédula de 10 números, teléfono en números.
+ * En la factura, vacío lo borra.
+ */
+export const datosSchema = z.object({
+  usu_nombre: z.string().trim().min(3, 'Escribe el nombre completo').max(160),
+  usu_cedula: z.string().trim().regex(/^\d{10}$/, 'La cédula debe tener 10 números'),
+  usu_correo: z.string().trim().toLowerCase().email('Correo inválido').max(160),
+  usu_telefono: z
+    .string()
+    .trim()
+    .regex(/^(\d{7,15})?$/, 'El teléfono solo lleva números (entre 7 y 15)')
+    .optional(),
   padre_factura_nombre: campo(160),
   padre_factura_identificacion: campo(20),
   padre_factura_correo: z.string().trim().toLowerCase().email('Correo inválido').max(160).optional().or(z.literal('')),
@@ -206,22 +220,126 @@ export async function sincronizarHijos(
   return ficha(actor, usuId);
 }
 
-export async function actualizarFactura(
+/** Lo que pasó con la contraseña al cambiar la cédula. */
+export type ClaveTrasEditar =
+  /** La cédula no cambió, o no tiene cuenta de acceso. */
+  | 'sin_cambio'
+  /** Seguía siendo la cédula vieja: ahora es la nueva. */
+  | 'cambiada'
+  /** Ya la había cambiado él: la cédula nueva es solo informativa. */
+  | 'propia';
+
+/**
+ * Corrige los datos del representante y su facturación (solo Propietario,
+ * 2026-11-30: los padres se equivocan al escribirlos en la inscripción).
+ *
+ * - Correo: es su usuario para entrar; se cambia también en Auth.
+ * - Cédula: si su contraseña seguía siendo la cédula vieja (la inicial), pasa
+ *   a ser la nueva; si ya la cambió, la suya se queda.
+ * - La copia que guarda cada inscripción suya también se corrige, para que los
+ *   reportes salgan con lo nuevo. Mensualidades lee siempre de la cuenta.
+ */
+export async function editarDatos(
   actor: AuthUser,
   usuId: number,
-  input: z.infer<typeof facturaSchema>,
-): Promise<FichaRepresentante> {
-  const { representante } = await exigirVisible(actor, usuId);
+  input: z.infer<typeof datosSchema>,
+): Promise<FichaRepresentante & { clave: ClaveTrasEditar }> {
+  const { representante: antes } = await exigirVisible(actor, usuId);
+  const datos = {
+    nombre: input.usu_nombre,
+    correo: input.usu_correo,
+    cedula: input.usu_cedula,
+    telefono: vacioANulo(input.usu_telefono),
+  };
+  const factura = {
+    nombre: vacioANulo(input.padre_factura_nombre),
+    identificacion: vacioANulo(input.padre_factura_identificacion),
+    correo: vacioANulo(input.padre_factura_correo),
+    direccion: vacioANulo(input.padre_factura_direccion),
+  };
+  const cambiaCorreo = datos.correo !== antes.usu_correo.trim().toLowerCase();
+  const cambiaCedula = datos.cedula !== (antes.usu_cedula ?? '').trim();
+
+  // Se asignan dentro de la transacción; el cast evita que TS los dé por fijos.
+  let clave = 'sin_cambio' as ClaveTrasEditar;
+  let authTocada = null as string | null;
 
   await enTransaccion(async (client) => {
-    const padreId = representante.padre_id ?? (await repo.asegurarFicha(client, usuId));
-    await repo.actualizarFactura(client, padreId, {
-      nombre: vacioANulo(input.padre_factura_nombre),
-      identificacion: vacioANulo(input.padre_factura_identificacion),
-      correo: vacioANulo(input.padre_factura_correo),
-      direccion: vacioANulo(input.padre_factura_direccion),
-    });
+    const otro = await repo.otroUsuarioCon(client, usuId, datos.correo, datos.cedula);
+    if (otro) {
+      throw new ApiError(
+        409,
+        otro.por === 'correo'
+          ? `Ese correo ya es de otro usuario (${otro.usu_nombre}).`
+          : `Esa cédula ya es de otro usuario (${otro.usu_nombre}).`,
+      );
+    }
+
+    const padreId = antes.padre_id ?? (await repo.asegurarFicha(client, usuId));
+    await repo.actualizarCuenta(client, usuId, datos);
+    await repo.actualizarFactura(client, padreId, factura);
+    const inscripciones = await repo.corregirInscripciones(client, usuId, datos, factura);
+
+    // Auth al final: si falla, la transacción se deshace y nada queda a medias.
+    const authUserId = await repo.authUserIdDe(client, usuId);
+    const cambiosAuth: { email?: string; password?: string; email_confirm?: boolean } = {};
+    if (authUserId && cambiaCorreo) {
+      cambiosAuth.email = datos.correo;
+      cambiosAuth.email_confirm = true;
+    }
+    if (authUserId && cambiaCedula) {
+      const sigueSiendoLaCedula = antes.usu_cedula ? await claveEs(antes.usu_correo, antes.usu_cedula) : false;
+      clave = sigueSiendoLaCedula ? 'cambiada' : 'propia';
+      if (sigueSiendoLaCedula) cambiosAuth.password = datos.cedula;
+    }
+    if (authUserId && Object.keys(cambiosAuth).length > 0) {
+      const { error } = await getSupabaseAdmin().auth.admin.updateUserById(authUserId, cambiosAuth);
+      if (error) throw new ApiError(400, `No se pudo actualizar la cuenta de acceso: ${error.message}`);
+      authTocada = authUserId;
+    }
+
+    await auditar(
+      {
+        actor,
+        accion: 'editar',
+        entidad: 'representante',
+        entidadId: usuId,
+        detalle: {
+          antes: {
+            nombre: antes.usu_nombre,
+            correo: antes.usu_correo,
+            cedula: antes.usu_cedula,
+            telefono: antes.usu_telefono,
+            factura: {
+              nombre: antes.padre_factura_nombre,
+              identificacion: antes.padre_factura_identificacion,
+              correo: antes.padre_factura_correo,
+              direccion: antes.padre_factura_direccion,
+            },
+          },
+          despues: { ...datos, factura },
+          clave,
+          inscripciones_corregidas: inscripciones,
+        },
+      },
+      client,
+    );
+  }).catch(async (err: unknown) => {
+    // Auth cambió y la base no: se devuelve el correo (la contraseña no se
+    // puede devolver sin saberla; solo cambia si era la cédula vieja).
+    if (authTocada && cambiaCorreo) {
+      try {
+        await getSupabaseAdmin().auth.admin.updateUserById(authTocada, {
+          email: antes.usu_correo,
+          email_confirm: true,
+          ...(clave === 'cambiada' && antes.usu_cedula ? { password: antes.usu_cedula } : {}),
+        });
+      } catch (revertir) {
+        console.error(`El correo de Auth quedo desincronizado para usu_id=${usuId}:`, revertir);
+      }
+    }
+    throw err;
   });
 
-  return ficha(actor, usuId);
+  return { ...(await ficha(actor, usuId)), clave };
 }

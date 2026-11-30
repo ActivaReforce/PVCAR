@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useToast } from '@/hooks/use-toast';
 import { ApiError } from '@/lib/api';
 import { encuestasApi, type PreguntaInput, type RespuestaInput } from '@/api/encuestas';
-import { representantesApi, type DatosFactura } from '@/api/representantes';
+import { representantesApi, type DatosRepresentante } from '@/api/representantes';
 
 function mensajeDe(error: unknown): string {
   if (error instanceof ApiError) return error.message;
@@ -241,10 +241,37 @@ export function useGuardarHijos() {
   );
 }
 
-export function useActualizarFactura() {
-  return useMutacionRepresentante(
-    ({ usuId, factura }: { usuId: number; factura: DatosFactura }) =>
-      representantesApi.actualizarFactura(usuId, factura),
-    'Datos de factura actualizados',
-  );
+const AVISO_CLAVE = {
+  sin_cambio: undefined,
+  cambiada: 'Su contraseña seguía siendo la cédula anterior: ahora es la nueva.',
+  propia: 'Ya había cambiado su contraseña: la suya se queda; la cédula es solo informativa.',
+} as const;
+
+/**
+ * Corregir sus datos toca también Usuarios (correo, cédula), los reportes
+ * (la copia de cada inscripción) y la lista de Inscripciones.
+ */
+export function useEditarDatosRepresentante() {
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+
+  return useMutation({
+    mutationFn: ({ usuId, datos }: { usuId: number; datos: DatosRepresentante }) =>
+      representantesApi.editarDatos(usuId, datos),
+    onSuccess: async (r) => {
+      await Promise.all(
+        ['representantes', 'estudiantes', 'usuarios', 'inscripciones', 'reportes'].map((k) =>
+          queryClient.invalidateQueries({ queryKey: [k] }),
+        ),
+      );
+      toast({ title: 'Datos del representante actualizados', description: AVISO_CLAVE[r.clave] });
+    },
+    onError: (error: unknown) => {
+      toast({
+        title: 'No se pudo guardar',
+        description: mensajeDe(error),
+        variant: 'destructive',
+      });
+    },
+  });
 }

@@ -69,9 +69,18 @@ const FichaInscripcion = ({ id, onClose }: Props) => {
   const esPropietario = user?.roles.some((r) => r.rol_id === ROL.PROPIETARIO) ?? false;
   /** Los alumnos nuevos que el admin dice que son uno que ya existe: { insnino_id: nino_id }. */
   const [mismos, setMismos] = useState<Record<number, number>>({});
-  useEffect(() => setMismos({}), [id]);
-
   const datos = ficha.data;
+  // Hijo de la cuenta de baja que vuelve: elegido de entrada (se reactiva, sin duplicar).
+  useEffect(() => {
+    const inicial: Record<number, number> = {};
+    for (const n of datos?.ninos ?? []) {
+      const suyo = n.posibles.find((p) => p.de_la_cuenta);
+      if (suyo) inicial[n.insnino_id] = suyo.nino_id;
+    }
+    setMismos(inicial);
+    // Solo al abrir otra inscripción: un refresco no pisa lo que eligió el admin.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, datos?.ins_id]);
   /** El correo de acceso: el de la cuenta, si ya tenía una. */
   const correoAcceso = datos ? (datos.cuenta?.usu_correo ?? datos.ins_representante.correo) : '';
 
@@ -478,8 +487,9 @@ const FichaNino = ({
         <fieldset className="space-y-2 rounded-md border border-amber-500/50 bg-amber-500/5 p-3 text-sm">
           <legend className="px-1 font-medium">¿Es un alumno que ya existe?</legend>
           <p className="text-muted-foreground">
-            Coincide en nombre, fecha de nacimiento y colegio con otro alumno. Si es el mismo niño (por ejemplo,
-            inscrito antes por el otro padre), se ata también a este representante en vez de crearlo dos veces.
+            Coincide con un alumno que ya existe (mismo nombre, o hijo de esta cuenta que vuelve, con la misma fecha
+            de nacimiento y colegio). Si es el mismo niño, se actualiza con estos datos y se reactiva en vez de
+            crearlo dos veces.
           </p>
           <label className="flex min-h-11 cursor-pointer items-center gap-2">
             <input
@@ -503,6 +513,7 @@ const FichaNino = ({
               <span>
                 Es el mismo que <strong>{p.nino_nombre}</strong> ({p.col_nombre}), hijo de{' '}
                 {p.representantes.join(', ') || 'nadie'}
+                {p.de_baja && <span className="text-muted-foreground"> · de baja</span>}
               </span>
             </label>
           ))}
