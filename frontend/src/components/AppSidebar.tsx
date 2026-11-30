@@ -103,7 +103,7 @@ export function AppSidebar() {
     { title: "Evaluaciones", path: "/evaluaciones", icon: ClipboardList, module: "evaluaciones" },
     { title: "Asistencias Alumnos", path: "/asistencias", icon: UserCheck, module: "asistencias_estudiantes" },
     { title: "Asistencias Entrenadores", path: "/asistencias/entrenadores", icon: Users2, module: "asistencias_entrenadores" },
-    { title: "Representantes", path: "/representantes", icon: UserRound, module: "usuarios" },
+    { title: "Representantes", path: "/representantes", icon: UserRound, module: "representantes" },
     { title: "Inscripciones", path: "/inscripciones", icon: FileSignature, module: "inscripciones" },
     { title: "Encuestas", path: "/encuestas", icon: MessageSquare, module: "encuestas" },
     { title: "Novedades", path: "/novedades", icon: Megaphone, module: "novedades" },

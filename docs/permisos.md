@@ -8,6 +8,7 @@ Vigente desde la migración `0026_permisos_crud.sql` (2026-10-07). Sale de las r
 |---|---|---|---|---|
 | Tablero | Ver el inicio | — | — | — |
 | Usuarios | Lista y fichas (incluidos representantes) | Crear usuario | Datos, foto, roles, dar de baja o reactivar | Borrar del todo |
+| Representantes (0049, solo Propietario de serie) | /representantes: lista y fichas | — | Representados; corregir datos (nombre, cédula, correo, teléfono) y facturación. Correo = usuario de acceso; cédula nueva = contraseña si seguía siendo la vieja; se corrige la copia de sus inscripciones (reportes) | — |
 | Colegios | Lista y fichas | Crear | Datos, foto y asignar coordinadores | Borrar |
 | Actividades | Catálogo | Crear | Editar | Borrar |
 | Disciplinas | Lista y horarios | Crear | Horario, dar de baja o reactivar | Borrar |

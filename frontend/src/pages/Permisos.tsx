@@ -55,6 +55,12 @@ const AYUDA: Record<string, { acciones: Partial<Record<Accion, string>>; nota?: 
       eliminar: 'borrar del todo.',
     },
   },
+  representantes: {
+    acciones: {
+      ver: 'lista y fichas.',
+      editar: 'representados, y corregir sus datos (también correo y cédula de acceso) y facturación.',
+    },
+  },
   colegios: {
     acciones: {
       ver: 'lista y fichas.',

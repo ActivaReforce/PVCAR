@@ -14,7 +14,6 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import {
   Select,
   SelectContent,
@@ -25,14 +24,12 @@ import {
 import DebouncedSearchInput from '@/components/ui/debounced-search-input';
 import { ConditionalAction } from '@/components/ui/conditional-actions';
 import {
-  useActualizarFactura,
   useAlumnosDisponibles,
   useFichaRepresentante,
   useGuardarHijos,
   useRepresentantes,
 } from '@/hooks/useEncuestas';
 import { iniciales } from '@/components/evaluaciones/metodos';
-import type { DatosFactura } from '@/api/representantes';
 import { usePermissions } from '@/hooks/usePermissions';
 import FichaRepresentanteDialog from '@/components/representantes/FichaRepresentanteDialog';
 import DocumentosRepresentanteDialog from '@/components/representantes/DocumentosRepresentanteDialog';
@@ -250,7 +247,7 @@ const Representantes = () => {
                 >
                   <Eye className="h-4 w-4" />
                 </Button>
-                <ConditionalAction module="estudiantes" action="editar">
+                <ConditionalAction module="representantes" action="editar">
                   <Button
                     variant="ghost"
                     size="icon"
@@ -321,23 +318,14 @@ const DialogoRepresentados = ({
 }) => {
   const [busqueda, setBusqueda] = useState('');
   const [elegidos, setElegidos] = useState<Set<number>>(new Set());
-  const [factura, setFactura] = useState<DatosFactura>({ padre_factura_nombre: '', padre_factura_identificacion: '', padre_factura_correo: '', padre_factura_direccion: '' });
 
   const ficha = useFichaRepresentante(usuId);
   const disponibles = useAlumnosDisponibles(usuId, busqueda);
   const guardar = useGuardarHijos();
-  const guardarFactura = useActualizarFactura();
 
   useEffect(() => {
     if (!ficha.data) return;
     setElegidos(new Set(ficha.data.hijos.map((h) => h.nino_id)));
-    const r = ficha.data.representante;
-    setFactura({
-      padre_factura_nombre: r.padre_factura_nombre ?? '',
-      padre_factura_identificacion: r.padre_factura_identificacion ?? '',
-      padre_factura_correo: r.padre_factura_correo ?? '',
-      padre_factura_direccion: r.padre_factura_direccion ?? '',
-    });
   }, [ficha.data]);
 
   /** Los ya atados salen siempre, aunque la búsqueda no los alcance. */
@@ -376,32 +364,6 @@ const DialogoRepresentados = ({
             Marca los alumnos de los que responde. Solo salen los de tu alcance.
           </DialogDescription>
         </DialogHeader>
-
-        <details className="rounded-md border p-3">
-          <summary className="cursor-pointer text-sm font-medium">Datos de factura</summary>
-          <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
-            {(
-              [
-                ['padre_factura_nombre', 'Nombres y apellidos para factura'],
-                ['padre_factura_identificacion', 'Cédula o RUC'],
-                ['padre_factura_correo', 'Correo para factura'],
-                ['padre_factura_direccion', 'Dirección para factura'],
-              ] as const
-            ).map(([clave, etiqueta]) => (
-              <div key={clave} className="space-y-1">
-                <Label htmlFor={clave} className="text-xs text-muted-foreground">
-                  {etiqueta}
-                </Label>
-                <Input
-                  id={clave}
-                  value={factura[clave]}
-                  onChange={(e) => setFactura((f) => ({ ...f, [clave]: e.target.value }))}
-                  className="h-11 sm:h-10"
-                />
-              </div>
-            ))}
-          </div>
-        </details>
 
         <div className="relative">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -453,15 +415,10 @@ const DialogoRepresentados = ({
           <Button
             variant="brand"
             className="h-11 sm:h-10"
-            disabled={usuId === null || guardar.isPending || guardarFactura.isPending}
+            disabled={usuId === null || guardar.isPending}
             onClick={async () => {
               if (usuId === null) return;
               try {
-                const r = ficha.data?.representante;
-                const cambio = (Object.keys(factura) as Array<keyof DatosFactura>).some(
-                  (k) => factura[k].trim() !== (r?.[k] ?? ''),
-                );
-                if (cambio) await guardarFactura.mutateAsync({ usuId, factura });
                 await guardar.mutateAsync({ usuId, ninoIds: [...elegidos] });
                 onClose();
               } catch {

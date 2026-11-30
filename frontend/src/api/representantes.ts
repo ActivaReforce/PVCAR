@@ -87,8 +87,12 @@ function queryString(filtros: object): string {
   return texto ? `?${texto}` : '';
 }
 
-/** Ficha de matrícula, sección A. Vacío lo borra. */
-export interface DatosFactura {
+/** Sus datos y los de factura (ficha de matrícula, sección A). En la factura, vacío lo borra. */
+export interface DatosRepresentante {
+  usu_nombre: string;
+  usu_cedula: string;
+  usu_correo: string;
+  usu_telefono: string;
   padre_factura_nombre: string;
   padre_factura_identificacion: string;
   padre_factura_correo: string;
@@ -107,6 +111,13 @@ export const representantesApi = {
   guardarHijos: (usuId: number, ninoIds: number[]) =>
     api.put<FichaRepresentante>(`/representantes/${usuId}/hijos`, { nino_ids: ninoIds }),
 
-  actualizarFactura: (usuId: number, factura: DatosFactura) =>
-    api.patch<FichaRepresentante>(`/representantes/${usuId}`, factura),
+  /**
+   * `clave`: 'cambiada' si su contraseña era la cédula vieja y ahora es la
+   * nueva; 'propia' si ya la había cambiado (la cédula es solo informativa).
+   */
+  editarDatos: (usuId: number, datos: DatosRepresentante) =>
+    api.put<FichaRepresentante & { clave: 'sin_cambio' | 'cambiada' | 'propia' }>(
+      `/representantes/${usuId}/datos`,
+      datos,
+    ),
 };

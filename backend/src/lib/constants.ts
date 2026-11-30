@@ -56,6 +56,7 @@ export type EstadoId = (typeof ESTADO)[keyof typeof ESTADO];
 export const MODULOS = [
   'dashboard',
   'usuarios',
+  'representantes',
   'colegios',
   'actividades',
   'disciplinas',

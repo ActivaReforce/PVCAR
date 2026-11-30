@@ -376,3 +376,76 @@ export async function ninoEnAlcance(
   );
   return rows[0]?.ok === true;
 }
+
+// ---------------------------------------------------------------------------
+// Editar los datos (2026-11-30, solo Propietario)
+
+/** Otro usuario con ese correo o esa cédula: no se puede repetir. */
+export async function otroUsuarioCon(
+  client: PoolClient,
+  usuId: number,
+  correo: string,
+  cedula: string,
+): Promise<{ usu_nombre: string; por: 'correo' | 'cedula' } | null> {
+  const { rows } = await client.query<{ usu_nombre: string; por: 'correo' | 'cedula' }>(
+    `SELECT u.usu_nombre,
+            CASE WHEN lower(trim(u.usu_correo)) = lower(trim($2)) THEN 'correo' ELSE 'cedula' END AS por
+       FROM public.usuario u
+      WHERE u.usu_id <> $1
+        AND (lower(trim(u.usu_correo)) = lower(trim($2)) OR upper(trim(u.usu_cedula)) = upper(trim($3)))
+      ORDER BY 2
+      LIMIT 1`,
+    [usuId, correo, cedula],
+  );
+  return rows[0] ?? null;
+}
+
+export async function authUserIdDe(client: PoolClient, usuId: number): Promise<string | null> {
+  const { rows } = await client.query<{ auth_user_id: string | null }>(
+    'SELECT auth_user_id::text AS auth_user_id FROM public.usuario WHERE usu_id = $1',
+    [usuId],
+  );
+  return rows[0]?.auth_user_id ?? null;
+}
+
+export async function actualizarCuenta(
+  client: PoolClient,
+  usuId: number,
+  d: { nombre: string; correo: string; cedula: string; telefono: string | null },
+): Promise<void> {
+  await client.query(
+    `UPDATE public.usuario
+        SET usu_nombre = $2, usu_correo = $3, usu_cedula = $4, usu_telefono = $5,
+            usu_fecha_modificacion = now()
+      WHERE usu_id = $1`,
+    [usuId, d.nombre, d.correo, d.cedula, d.telefono],
+  );
+}
+
+/**
+ * La copia del representante que guarda cada inscripción suya: los reportes
+ * de Inscripciones y de facturación leen de ahí. Se corrige con lo nuevo; los
+ * PDF firmados no se tocan.
+ */
+export async function corregirInscripciones(
+  client: PoolClient,
+  usuId: number,
+  d: { nombre: string; correo: string; cedula: string; telefono: string | null },
+  f: Factura,
+): Promise<number> {
+  const { rowCount } = await client.query(
+    `UPDATE public.inscripcion
+        SET ins_representante = ins_representante || jsonb_build_object(
+              'nombre', $2::text, 'correo', $3::text, 'cedula', $4::text, 'telefono', COALESCE($5::text, ''),
+              -- Un campo de factura que se deja vacío no deja la copia en null
+              -- (una pendiente se aprueba leyendo de aquí): se queda el anterior.
+              'factura', jsonb_build_object(
+                'nombre',         COALESCE($6::text, ins_representante->'factura'->>'nombre'),
+                'identificacion', COALESCE($7::text, ins_representante->'factura'->>'identificacion'),
+                'correo',         COALESCE($8::text, ins_representante->'factura'->>'correo'),
+                'direccion',      COALESCE($9::text, ins_representante->'factura'->>'direccion')))
+      WHERE usu_id = $1`,
+    [usuId, d.nombre, d.correo, d.cedula, d.telefono, f.nombre, f.identificacion, f.correo, f.direccion],
+  );
+  return rowCount ?? 0;
+}

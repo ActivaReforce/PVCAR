@@ -33,6 +33,18 @@ async function revocarSesion(accessToken: string, scope: 'global' | 'local' = 'l
 }
 
 /**
+ * Si la contraseña de esa cuenta sigue siendo esa. Lo usa Representantes para
+ * saber si la cédula vieja aún es su contraseña (la inicial) o ya la cambió.
+ * La sesión de prueba se revoca enseguida.
+ */
+export async function claveEs(correo: string, clave: string): Promise<boolean> {
+  const { data, error } = await getSupabaseAnon().auth.signInWithPassword({ email: correo, password: clave });
+  if (error || !data.session) return false;
+  await revocarSesion(data.session.access_token);
+  return true;
+}
+
+/**
  * Login contra Supabase Auth con el gate de dominio incluido.
  *
  * Por que el login pasa por el backend y no directo por supabase-js:
