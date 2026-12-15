@@ -738,8 +738,8 @@ const Inscripcion = () => {
         {/* Cerradas, la puerta sigue para pagar la mensualidad. */}
         {formulario.data && !formulario.data.disponible && !resultado && modo !== 'inicio' && modo !== 'pagar' && (
           <div className="space-y-4">
-            <Aviso titulo="Las inscripciones no están abiertas">Vuelve a intentarlo más tarde o escríbenos.</Aviso>
             <VolverAlInicio onClick={volverAlInicio} />
+            <Aviso titulo="Las inscripciones no están abiertas">Vuelve a intentarlo más tarde o escríbenos.</Aviso>
           </div>
         )}
 
@@ -783,8 +783,8 @@ const Inscripcion = () => {
         {/* Sin esto, si falla la carga no se ve nada: ni el formulario ni un aviso. */}
         {formulario.data?.disponible && !resultado && modo === 'cuenta' && misDatos.isError && (
           <div className="space-y-4">
-            <Aviso titulo="No se pudieron cargar tus datos">Revisa tu conexión y recarga la página.</Aviso>
             <VolverAlInicio onClick={volverAlInicio} />
+            <Aviso titulo="No se pudieron cargar tus datos">Revisa tu conexión y recarga la página.</Aviso>
           </div>
         )}
 
@@ -792,6 +792,13 @@ const Inscripcion = () => {
           !resultado &&
           (modo === 'nuevo' || (modo === 'cuenta' && misDatos.data)) && (
           <div className="space-y-5">
+            {/* Siempre arriba, en todos los pasos. Más allá del primero pide confirmar: borra lo escrito. */}
+            <VolverAlInicio
+              onClick={() => {
+                if (paso > 0 && !window.confirm('Se borra lo que llevas escrito. ¿Volver al inicio?')) return;
+                volverAlInicio();
+              }}
+            />
             <ol className="grid grid-cols-5 gap-2" aria-label="Pasos">
               {PASOS.map((nombre, i) => (
                 <li key={nombre} className="min-w-0">
@@ -885,8 +892,7 @@ const Inscripcion = () => {
                   <ArrowLeft className="mr-2 h-4 w-4" /> Atrás
                 </Button>
               ) : (
-                /* En el primer paso, salir a la puerta (lo escrito se conserva). */
-                <VolverAlInicio onClick={volverAlInicio} />
+                <span />
               )}
               {paso < PASOS.length - 1 ? (
                 <Button
