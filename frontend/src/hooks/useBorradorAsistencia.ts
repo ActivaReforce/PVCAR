@@ -57,6 +57,16 @@ export interface UsoBorrador {
   /** Claves con Tarde sin hora o Justificado sin motivo. */
   incompletas: string[];
   hayCambios: boolean;
+  /**
+   * Hay marcas que el usuario puso y no ha guardado. No cuenta los alumnos
+   * bloqueados por mensualidad: nacen en Ausente sin que nadie los toque.
+   */
+  haySinGuardar: boolean;
+  /**
+   * Pregunta antes de tirar el borrador (cambiar de clase o de fecha). Devuelve
+   * `true` si se puede seguir: no había nada sin guardar o el usuario aceptó.
+   */
+  confirmarDescarte: () => boolean;
   elegirEstado: (clave: string, asisest_id: number) => void;
   escribirHora: (clave: string, hora: string) => void;
   escribirRazon: (clave: string, razon: string) => void;
@@ -66,6 +76,9 @@ export interface UsoBorrador {
   /** Lo que se manda al guardar: las filas con estado que cambiaron. */
   envio: () => EnvioFila[];
 }
+
+const AVISO_SIN_GUARDAR =
+  'Tienes asistencia marcada que NO se ha guardado. Si sales ahora se pierde. ¿Salir sin guardar?';
 
 const vacio = (fila: FilaOriginal): Borrador => ({
   asisest_id: fila.asisest_id,
@@ -218,6 +231,54 @@ export function useBorradorAsistencia(filas: FilaOriginal[], firma: string): Uso
     return { sucias, incompletas };
   }, [filas, marcas]);
 
+  const haySinGuardar = useMemo(
+    () => sucias.some((clave) => !bloqueadas.has(clave)),
+    [sucias, bloqueadas],
+  );
+
+  const confirmarDescarte = useCallback(
+    () => !haySinGuardar || window.confirm(AVISO_SIN_GUARDAR),
+    [haySinGuardar],
+  );
+
+  /**
+   * Con marcas sin guardar, cerrar la pestaña, recargar o pulsar un enlace del
+   * menú las perdía sin decir nada (caso real: Pérez Pallares, 2026-12-09, dos
+   * clases sin una sola fila en la base). La app usa `BrowserRouter`, que no
+   * tiene `useBlocker`, así que los enlaces internos se interceptan aquí.
+   */
+  useEffect(() => {
+    if (!haySinGuardar) return;
+
+    const alCerrar = (evento: BeforeUnloadEvent) => {
+      evento.preventDefault();
+      evento.returnValue = '';
+    };
+
+    const alPulsarEnlace = (evento: MouseEvent) => {
+      if (evento.defaultPrevented || evento.button !== 0) return;
+      if (evento.metaKey || evento.ctrlKey || evento.shiftKey || evento.altKey) return;
+      const enlace = (evento.target as Element | null)?.closest?.('a[href]');
+      if (!(enlace instanceof HTMLAnchorElement)) return;
+      if (enlace.target === '_blank' || enlace.hasAttribute('download')) return;
+      const destino = new URL(enlace.href, window.location.href);
+      if (destino.origin !== window.location.origin) return;
+      if (destino.pathname === window.location.pathname) return;
+      if (!window.confirm(AVISO_SIN_GUARDAR)) {
+        evento.preventDefault();
+        evento.stopPropagation();
+      }
+    };
+
+    window.addEventListener('beforeunload', alCerrar);
+    // En captura: corre antes que el onClick de <Link>, que es quien navega.
+    document.addEventListener('click', alPulsarEnlace, true);
+    return () => {
+      window.removeEventListener('beforeunload', alCerrar);
+      document.removeEventListener('click', alPulsarEnlace, true);
+    };
+  }, [haySinGuardar]);
+
   const envio = useCallback(
     (): EnvioFila[] => {
       const resultado: EnvioFila[] = [];
@@ -244,6 +305,8 @@ export function useBorradorAsistencia(filas: FilaOriginal[], firma: string): Uso
     sucias,
     incompletas,
     hayCambios: sucias.length > 0,
+    haySinGuardar,
+    confirmarDescarte,
     elegirEstado,
     escribirHora,
     escribirRazon,
