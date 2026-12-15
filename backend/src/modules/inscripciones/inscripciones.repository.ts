@@ -1251,9 +1251,18 @@ export interface PosibleMismo {
 const NOMBRE_NORMALIZADO = (expr: string) => sinTildes(`regexp_replace(trim(${expr}), '\\s+', ' ', 'g')`);
 
 /**
+ * Las palabras del nombre, sin tildes y ordenadas: "Thomas Santiago Arroyo" y
+ * "Santiago Thomas Arroyo" dan lo mismo. Los dos padres escriben el nombre de
+ * su hijo a su manera y el orden es lo que más cambia (2026-12-15: así se coló
+ * un niño inscrito dos veces, uno por cada representante).
+ */
+const PALABRAS_DEL_NOMBRE = (expr: string) =>
+  `(SELECT array_agg(w ORDER BY w) FROM unnest(string_to_array(${NOMBRE_NORMALIZADO(expr)}, ' ')) AS w WHERE w <> '')`;
+
+/**
  * Alumnos que ya existen con la misma fecha de nacimiento y colegio y además:
- * - el mismo nombre (sin tildes ni mayúsculas): puede ser el mismo niño
- *   inscrito por el otro padre; o
+ * - las mismas palabras en el nombre (sin tildes, mayúsculas ni orden): puede
+ *   ser el mismo niño inscrito por el otro padre; o
  * - hijos de la cuenta dada de baja que vuelve (`cuentaQueVuelve`), aunque el
  *   nombre esté escrito distinto (2026-11-30). Esos salen primero y elegidos.
  * Lo decide el admin al aprobar.
@@ -1272,7 +1281,7 @@ export async function posiblesMismos(
                SELECT 1 FROM public.nino_padre np
                  JOIN public.padre p ON p.padre_id = np.padre_id
                 WHERE np.nino_id = n.nino_id AND p.usu_id = $4::int)) AS de_la_cuenta,
-            ${NOMBRE_NORMALIZADO('n.nino_nombre')} = ${NOMBRE_NORMALIZADO('$1::text')} AS mismo_nombre,
+            ${PALABRAS_DEL_NOMBRE('n.nino_nombre')} = ${PALABRAS_DEL_NOMBRE('$1::text')} AS mismo_nombre,
             COALESCE((SELECT array_agg(u.usu_nombre ORDER BY u.usu_nombre)
                         FROM public.nino_padre np
                         JOIN public.padre p ON p.padre_id = np.padre_id

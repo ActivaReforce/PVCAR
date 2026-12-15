@@ -114,7 +114,7 @@ Si el envío no pasa la validación, el backend devuelve frases de lo que falta 
 **Al aprobar:**
 - La cuenta es la que envió (o la dada de baja por cédula, que se reactiva). Se actualizan sus datos; el admin ve qué cambia.
 - El hijo elegido se actualiza y recibe las disciplinas nuevas, sin duplicarse.
-- **Mismo niño desde otro padre:** si un alumno nuevo coincide en nombre, fecha de nacimiento y colegio con uno que ya existe, el admin elige "es el mismo" (se ata también a este representante) o "es otro".
+- **Mismo niño desde otro padre:** si un alumno nuevo coincide en nombre (las mismas palabras, sin importar tildes ni el orden: desde el 2026-12-15, tras un niño inscrito dos veces como "Thomas Santiago" y "Santiago Thomas"), fecha de nacimiento y colegio con uno que ya existe, el admin elige "es el mismo" (se ata también a este representante) o "es otro".
 - Se siguen bloqueando: la cédula de otra persona y el correo de otra cuenta.
 
 **Construido el 2026-10-06** (backend `c778a28` y frontend): `POST /inscripcion/identificar` (30/h por IP), `GET /inscripcion/mis-datos`, envío y cotización con sesión opcional, `nino_id` por alumno, `calcularCobro(…, externos)`, ficha con `cuenta` y `posibles` y `aprobar` con `{ mismos }`. El formulario no manda el token salvo que la persona haya elegido "Continuar con mi cuenta" o haya entrado en él (`sinSesion`): alguien del personal con la sesión abierta inscribe a otra persona como anónimo. Recorrido completo probado contra un Postgres local con almacenamiento y correo simulados. Sin migración: `inscripcion.usu_id` e `inscripcion_nino.nino_id` ya existían; ahora se llenan al enviar cuando hay cuenta o hijo.

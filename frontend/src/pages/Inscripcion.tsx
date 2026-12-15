@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CORREO } from '@/lib/correo';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -136,6 +136,15 @@ interface Alumno {
 }
 
 let siguienteClave = 1;
+const representanteVacio = (): Representante => ({
+  nombre: '',
+  cedula: '',
+  correo: '',
+  telefono: '',
+  facturaPropia: true,
+  factura: { nombre: '', identificacion: '', correo: '', direccion: '' },
+});
+
 const alumnoVacio = (): Alumno => ({
   clave: siguienteClave++,
   nino_id: null,
@@ -446,14 +455,7 @@ const Inscripcion = () => {
   const [pistaCuenta, setPistaCuenta] = useState<string | null | undefined>(undefined);
   const [comprobandoCedula, setComprobandoCedula] = useState(false);
   const [paso, setPaso] = useState(0);
-  const [rep, setRep] = useState<Representante>({
-    nombre: '',
-    cedula: '',
-    correo: '',
-    telefono: '',
-    facturaPropia: true,
-    factura: { nombre: '', identificacion: '', correo: '', direccion: '' },
-  });
+  const [rep, setRep] = useState<Representante>(representanteVacio);
   const [alumnos, setAlumnos] = useState<Alumno[]>(() => [alumnoVacio()]);
   const [acepta, setAcepta] = useState<Record<TipoDocumento, boolean>>(
     () => Object.fromEntries(TIPOS_DOCUMENTO.map((t) => [t, false])) as Record<TipoDocumento, boolean>,
@@ -473,6 +475,29 @@ const Inscripcion = () => {
   const [resultado, setResultado] = useState<EnvioRecibido | null>(null);
   const arriba = useRef<HTMLDivElement>(null);
   const claveEnvio = useRef(nuevaClave());
+
+  const queryClient = useQueryClient();
+
+  /**
+   * Salir al inicio (2026-12-15). Se reinicia todo el formulario: lo de una
+   * cuenta (nombre, cédula, correo, hijos) no debe quedar en pantalla para quien
+   * use el mismo equipo después, y al volver a entrar con la cuenta se cargan sus
+   * datos de nuevo (`misDatos` se pide una sola vez, por eso se borra de la caché).
+   */
+  const volverAlInicio = () => {
+    if (vista) URL.revokeObjectURL(vista);
+    queryClient.removeQueries({ queryKey: ['inscripcion-publica', 'mis-datos'] });
+    setRep(representanteVacio());
+    setAlumnos([alumnoVacio()]);
+    setAcepta(Object.fromEntries(TIPOS_DOCUMENTO.map((t) => [t, false])) as Record<TipoDocumento, boolean>);
+    setComprobante(null);
+    setVista(null);
+    setMesInicio(mesesDeInicio[0]!);
+    setPistaCuenta(undefined);
+    setErrores([]);
+    setPaso(0);
+    setModo('inicio');
+  };
 
   const misDatos = useQuery({
     queryKey: ['inscripcion-publica', 'mis-datos', user?.usu_id],
@@ -712,7 +737,10 @@ const Inscripcion = () => {
         )}
         {/* Cerradas, la puerta sigue para pagar la mensualidad. */}
         {formulario.data && !formulario.data.disponible && !resultado && modo !== 'inicio' && modo !== 'pagar' && (
-          <Aviso titulo="Las inscripciones no están abiertas">Vuelve a intentarlo más tarde o escríbenos.</Aviso>
+          <div className="space-y-4">
+            <VolverAlInicio onClick={volverAlInicio} />
+            <Aviso titulo="Las inscripciones no están abiertas">Vuelve a intentarlo más tarde o escríbenos.</Aviso>
+          </div>
         )}
 
         {resultado && <Exito resultado={resultado} correo={rep.correo.trim()} cuenta={conSesion} />}
@@ -738,18 +766,39 @@ const Inscripcion = () => {
           </div>
         )}
 
+        {/* Sin sesión (caducó, o aún se está abriendo) no hay nada que pagar: siempre una salida. */}
+        {modo === 'pagar' && !user && (
+          <div className="space-y-4">
+            <VolverAlInicio onClick={volverAlInicio} />
+            <p className="py-10 text-center text-muted-foreground">Cargando…</p>
+          </div>
+        )}
+
         {formulario.data?.disponible && !resultado && modo === 'cuenta' && misDatos.isLoading && (
-          <p className="py-16 text-center text-muted-foreground">Cargando tus datos…</p>
+          <div className="space-y-4">
+            <VolverAlInicio onClick={volverAlInicio} />
+            <p className="py-10 text-center text-muted-foreground">Cargando tus datos…</p>
+          </div>
         )}
         {/* Sin esto, si falla la carga no se ve nada: ni el formulario ni un aviso. */}
         {formulario.data?.disponible && !resultado && modo === 'cuenta' && misDatos.isError && (
-          <Aviso titulo="No se pudieron cargar tus datos">Revisa tu conexión y recarga la página.</Aviso>
+          <div className="space-y-4">
+            <VolverAlInicio onClick={volverAlInicio} />
+            <Aviso titulo="No se pudieron cargar tus datos">Revisa tu conexión y recarga la página.</Aviso>
+          </div>
         )}
 
         {formulario.data?.disponible &&
           !resultado &&
           (modo === 'nuevo' || (modo === 'cuenta' && misDatos.data)) && (
           <div className="space-y-5">
+            {/* Siempre arriba, en todos los pasos. Más allá del primero pide confirmar: borra lo escrito. */}
+            <VolverAlInicio
+              onClick={() => {
+                if (paso > 0 && !window.confirm('Se borra lo que llevas escrito. ¿Volver al inicio?')) return;
+                volverAlInicio();
+              }}
+            />
             <ol className="grid grid-cols-5 gap-2" aria-label="Pasos">
               {PASOS.map((nombre, i) => (
                 <li key={nombre} className="min-w-0">
@@ -867,6 +916,13 @@ const Inscripcion = () => {
 };
 
 // ---------------------------------------------------------------------------
+
+/** La salida a la puerta de /inscripcion ("primera vez", "ya inscribí", "pagar mensualidad"). */
+const VolverAlInicio = ({ onClick }: { onClick: () => void }) => (
+  <Button type="button" variant="ghost" className="h-12 sm:h-10" onClick={onClick}>
+    <ArrowLeft className="mr-2 h-4 w-4" /> Volver al inicio
+  </Button>
+);
 
 const Aviso = ({ titulo, children }: { titulo: string; children: React.ReactNode }) => (
   <div className="rounded-lg border bg-background p-6 text-center">
