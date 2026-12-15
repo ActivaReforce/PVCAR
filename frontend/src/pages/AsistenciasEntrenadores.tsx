@@ -84,6 +84,7 @@ const AsistenciasEntrenadores = () => {
 
   const volverAMiDia = () => {
     if ((items?.length ?? 0) <= 1) return;
+    if (!borrador.confirmarDescarte()) return;
     setColegio('');
     setBuscar('');
     setVistaInicio('mi-dia');
@@ -175,7 +176,13 @@ const AsistenciasEntrenadores = () => {
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:max-w-2xl">
           <div className="space-y-1">
             <Label htmlFor="colegio">Colegio</Label>
-            <Select value={colegio} onValueChange={setColegio}>
+            <Select
+              value={colegio}
+              onValueChange={(v) => {
+                if (!borrador.confirmarDescarte()) return;
+                setColegio(v);
+              }}
+            >
               <SelectTrigger id="colegio" className="h-11 sm:h-10">
                 <SelectValue placeholder="Seleccionar colegio" />
               </SelectTrigger>
@@ -196,7 +203,10 @@ const AsistenciasEntrenadores = () => {
               type="date"
               value={fecha}
               max={hoy || undefined}
-              onChange={(evento) => setFecha(evento.target.value)}
+              onChange={(evento) => {
+                if (!borrador.confirmarDescarte()) return;
+                setFecha(evento.target.value);
+              }}
               className="h-11 sm:h-10"
             />
           </div>

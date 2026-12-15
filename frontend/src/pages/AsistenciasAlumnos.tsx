@@ -150,6 +150,7 @@ const AsistenciasAlumnos = () => {
   };
 
   const volverAMiDia = () => {
+    if (!borrador.confirmarDescarte()) return;
     setDisciplina('');
     setFecha('');
     setBuscar('');
@@ -254,6 +255,7 @@ const AsistenciasAlumnos = () => {
             <Select
               value={colegio}
               onValueChange={(v) => {
+                if (!borrador.confirmarDescarte()) return;
                 setColegio(v);
                 setDisciplina('');
               }}
@@ -276,6 +278,7 @@ const AsistenciasAlumnos = () => {
             <Select
               value={dia}
               onValueChange={(v) => {
+                if (!borrador.confirmarDescarte()) return;
                 setDia(v);
                 setDisciplina('');
               }}
@@ -296,7 +299,14 @@ const AsistenciasAlumnos = () => {
 
           <div className="space-y-1">
             <Label htmlFor="disciplina">Disciplina</Label>
-            <Select value={disciplina} onValueChange={setDisciplina} disabled={!colegio}>
+            <Select
+              value={disciplina}
+              onValueChange={(v) => {
+                if (!borrador.confirmarDescarte()) return;
+                setDisciplina(v);
+              }}
+              disabled={!colegio}
+            >
               <SelectTrigger id="disciplina" className="h-11 sm:h-10">
                 <SelectValue placeholder={colegio ? 'Seleccionar disciplina' : 'Elige un colegio'} />
               </SelectTrigger>
@@ -318,7 +328,10 @@ const AsistenciasAlumnos = () => {
               value={fecha}
               max={hoy || undefined}
               disabled={!elegida}
-              onChange={(evento) => setFecha(evento.target.value)}
+              onChange={(evento) => {
+                if (!borrador.confirmarDescarte()) return;
+                setFecha(evento.target.value);
+              }}
               className="h-11 sm:h-10"
             />
           </div>
